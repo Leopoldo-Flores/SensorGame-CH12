@@ -205,7 +205,7 @@ fun SensorGameScreen() {
         }
     }
 
-    // Every frame: did the ball touch a star? (AABB test from Hour 1, Topic 5)
+    // Every frame: did the ball touch a star?
     fun checkStarCollisions() {
         if (gameOver) return
         val ballRight = ballX + ballPx
