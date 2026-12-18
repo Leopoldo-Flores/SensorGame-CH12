@@ -73,6 +73,8 @@ import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.launch
+// class 4
+import androidx.compose.material3.AlertDialog
 
 // Fixed on-screen size of the ball. Not state - it never changes after launch.
 private const val BALL_SIZE_DP = 60
@@ -150,13 +152,35 @@ fun SensorGameScreen() {
     val scope = rememberCoroutineScope() // lets a button start a timer
     var gpsButtonEnabled by remember { mutableStateOf(true) }// GPS button greys for 5 s
 
+    // Class 4: score and win
+    var gameOver by remember { mutableStateOf(false)}
+    var showWinDialog by remember { mutableStateOf(false)}
+    val winScore = 50
+
     // One frame of movement. The game loop below calls this about 30 times a second.
     fun moveBallWithGyro() {
-        if (!hasGyroscope) return   // no gyroscope: touch controls move the ball instead
+        if (!hasGyroscope || gameOver) return   // no gyroscope: touch controls move the ball instead
         // gyroY = left/right turning. Tilt right -> positive -> ball moves right.
         ballX = (ballX + gyroY * baseSpeed).coerceIn(0f, areaWidthPx - ballPx)
         // gyroX = forward/back turning. Top edge toward you -> positive -> ball moves down.
         ballY = (ballY + gyroX * baseSpeed).coerceIn(0f, areaHeightPx - ballPx)
+    }
+
+    // ends the game once the score reaches winScore
+    fun checkWin() {
+        if (gameOver) return
+        // Final Report
+        // - Score still below winScore? Stop here (return) - there is nothing to do yet.
+        // - Otherwise the player has won: lock the game, so nothing moves or scores any more (gameOver).
+        // - Then ask for the win pop-up (showWinDialog). The pop-up code is already at the bottom of the file
+
+    }
+
+    // every action that earns points calls this one function
+    fun addScore(points: Int) {
+        if (gameOver) return
+        score += points
+        checkWin()
     }
 
     // Runs when a shake is detected - by the accelerometer, or by the Shake button
@@ -164,6 +188,7 @@ fun SensorGameScreen() {
         // Next colour. % ballColors.size wraps 5 back to 0, so we never run off the end of the list.
         colorIndex = (colorIndex + 1) % ballColors.size
         Toast.makeText(context, "Ball color changed!", Toast.LENGTH_SHORT).show()
+        addScore(2)
     }
 
     // Put starCount stars at random spots, keeping clear of the buttons at the bottom
@@ -182,6 +207,7 @@ fun SensorGameScreen() {
 
     // Every frame: did the ball touch a star? (AABB test from Hour 1, Topic 5)
     fun checkStarCollisions() {
+        if (gameOver) return
         val ballRight = ballX + ballPx
         val ballBottom = ballY + ballPx
         val collected = mutableListOf<Offset>()
@@ -193,9 +219,21 @@ fun SensorGameScreen() {
         }
         for (star in collected) {
             stars.remove(star)
-            score += 10
+            addScore(10)
         }
         if (stars.isEmpty()) spawnStars()   // all collected: a new set appears
+    }
+
+    // Play Again: put everything back to 0
+    fun restartGame() {
+        score = 0
+        gameOver = false
+        colorIndex = 0
+        gyroX = 0f // 0.0
+        gyroY = 0f
+        ballX = (areaWidthPx - ballPx) / 2f
+        ballY = (areaHeightPx - ballPx) / 2f
+        spawnStars()
     }
 
     // Runs every time a new GPS position arrives
@@ -210,6 +248,14 @@ fun SensorGameScreen() {
         //   dist >=  rewardDis
         //   a Toast with the distance in whole metres.
         // - shows a pattern that handles both cases: ?.let { } ?: run { }
+        lastLocation?.let {prev ->
+            val dist = prev.distanceTo(location)
+            if (dist >= rewardDistanceM) {
+                lastLocation = location
+                Toast.makeText(context, "You've moved ${dist.toInt()}m!", Toast.LENGTH_SHORT).show()
+                addScore(5)
+            }
+        }  ?: run { lastLocation = location }
     }
 
     // The GPS listener: google calls onLocationResult() with each new position
@@ -406,4 +452,27 @@ fun SensorGameScreen() {
             }
         }
     }
+
+    // The win pop up. On screen only while showWinDialog is True
+    if (showWinDialog) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("You Win!") },
+            text = { Text("Final Score: $score") },
+            confirmButton = {
+                Button(onClick = { showWinDialog = false; restartGame() }) {
+                    Text("Play Again")
+                }
+            }
+        )
+    }
 }
+
+
+
+
+
+
+
+
+
